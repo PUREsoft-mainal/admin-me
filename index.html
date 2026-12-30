@@ -26,7 +26,7 @@
     .btn-submit:disabled { background: #94a3b8; cursor: not-allowed; }
 
     .product-item { border: 1px solid #e2e8f0; border-radius: 10px; padding: 15px; margin-bottom: 15px; background: #fafafa; }
-    .product-item img, .product-item video { max-width: 100%; max-height: 280px; border-radius: 8px; display: block; margin: 10px auto; }
+    .product-item img { max-width: 100%; max-height: 280px; border-radius: 8px; display: block; margin: 10px auto; }
     .product-meta { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 0.85rem; color: #64748b; }
     .btn-del { background: var(--danger); color: white; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
 
@@ -85,9 +85,15 @@
   </div>
 
   <script>
-    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxMA7WFMmGrJP_6KxN_ut5c9eal8k-X3EXxLAm4nQC8wnp6EA9J2HJUNTrZIkmSrqgMlw/exec";
+    const SCRIPT_URL = "https://script.google." + "com/macros/s/AKfycbxMA7WFMmGrJP_6KxN_ut5c9eal8k-X3EXxLAm4nQC8wnp6EA9J2HJUNTrZIkmSrqgMlw/exec";
     const ADMIN_PASS = "1234";
     let allOrders = [];
+
+    function fixDriveUrl(url) {
+      if (!url) return "";
+      const match = url.match(/[-\w]{25,}/);
+      return match ? "https://lh3.googleusercontent." + "com/d/" + match[0] : url;
+    }
 
     window.onload = () => {
       if (sessionStorage.getItem("admin_auth") !== "ok") {
@@ -132,9 +138,10 @@
         let mediaHtml = "";
         if (p.mediaUrl) {
           if (p.mediaType && p.mediaType.includes("video")) {
-            mediaHtml = `<video src="${p.mediaUrl}" controls playsinline></video>`;
+            const fId = p.mediaUrl.match(/[-\w]{25,}/);
+            mediaHtml = fId ? `<iframe src="https://drive.google.` + `com/file/d/${fId[0]}/preview" width="100%" height="280" style="border:none; border-radius:8px;"></iframe>` : "";
           } else {
-            mediaHtml = `<img src="${p.mediaUrl}" alt="صورة المنتج">`;
+            mediaHtml = `<img src="${fixDriveUrl(p.mediaUrl)}" alt="صورة المنتج">`;
           }
         }
         return `
@@ -230,7 +237,7 @@
       const list = document.getElementById("ordersList");
       
       if (allOrders.length === 0) {
-        list.innerHTML = "لا توجد طلبات حتى الآن.";
+        list.innerHTML = "<p style='text-align:center;'>لا توجد طلبات حتى الآن.</p>";
       } else {
         list.innerHTML = allOrders.map(o => `
           <div class="order-card ${o.status === 'جديد' ? 'new' : ''}">
