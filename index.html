@@ -64,7 +64,7 @@
         <button type="button" onclick="document.getElementById('mediaInput').click()" style="flex:1; background:#475569; color:white; border:none; padding:12px; border-radius:8px; font-weight:bold; cursor:pointer;">📁 اختر صورة أو فيديو</button>
       </div>
       <input type="file" id="cameraInput" accept="image/*" capture="environment" style="display:none;" onchange="handleFileSelect(this)">
-      <input type="file" id="mediaInput" accept="image/*,video/*" style="display:none;" onchange="handleFileSelect(this)">
+      <input type="file" id="mediaInput" accept="image/*,video/*" multiple style="display:none;" onchange="handleFileSelect(this)">
       <div id="previewBox" style="text-align:center; margin:10px 0;"></div>
       
       <label>وصف المنتج وتفاصيل العرض:</label>
@@ -94,21 +94,28 @@
     const SCRIPT_URL = "https://script.google." + "com/macros/s/AKfycbxMA7WFMmGrJP_6KxN_ut5c9eal8k-X3EXxLAm4nQC8wnp6EA9J2HJUNTrZIkmSrqgMlw/exec";
     const ADMIN_PASS = "1234";
     let allOrders = [];
-    let selectedFile = null;
+    let selectedFiles = [];
 
     function handleFileSelect(input) {
-      if (input.files && input.files[0]) {
-        selectedFile = input.files[0];
-        const preview = document.getElementById("previewBox");
-        if (selectedFile.type.startsWith("image/")) {
-          const url = URL.createObjectURL(selectedFile);
-          preview.innerHTML = `<img src="${url}" style="max-height:180px; border-radius:8px; border:2px solid #16a34a;"><div style="font-size:0.85rem; color:green;">✅ الصورة جاهزة للنشر</div>`;
-        } else {
-          preview.innerHTML = `<div style="padding:10px; background:#e0f2fe; border-radius:8px; color:#0369a1;">🎥 تم اختيار فيديو: ${selectedFile.name}</div>`;
+      if (input.files && input.files.length > 0) {
+        for (let file of input.files) {
+          selectedFiles.push(file);
         }
+        renderSelectedPreview();
       }
     }
 
+    function renderSelectedPreview() {
+      const preview = document.getElementById("previewBox");
+      if (selectedFiles.length === 0) { preview.innerHTML = ""; return; }
+      preview.innerHTML = `<div style="font-size:0.85rem; color:green; margin-bottom:6px;">✅ تم تجهيز (${selectedFiles.length}) ملفات للنشر:</div>` +
+        selectedFiles.map(f => {
+          if (f.type.startsWith("image/")) {
+            return `<img src="${URL.createObjectURL(f)}" style="height:80px; width:80px; object-fit:cover; border-radius:6px; margin:3px; border:2px solid #16a34a;">`;
+          }
+          return `<span style="display:inline-block; padding:8px; background:#e0f2fe; border-radius:6px; margin:3px;">🎥 ${f.name}</span>`;
+        }).join("");
+    }
 
     function fixDriveUrl(url) {
       if (!url) return "";
@@ -162,7 +169,10 @@
             const fId = p.mediaUrl.match(/[-\w]{25,}/);
             mediaHtml = fId ? `<iframe src="https://drive.google.` + `com/file/d/${fId[0]}/preview" width="100%" height="280" style="border:none; border-radius:8px;"></iframe>` : "";
           } else {
-            mediaHtml = `<img src="${fixDriveUrl(p.mediaUrl)}" alt="صورة المنتج">`;
+          const urls = p.mediaUrl.split("\n").map(u => u.trim()).filter(Boolean);
+          mediaHtml = `<div style="display:flex; gap:8px; overflow-x:auto; padding-bottom:6px;">` +
+            urls.map(u => `<img src="${fixDriveUrl(u)}" style="max-height:280px; border-radius:8px; flex-shrink:0;" alt="صورة المنتج">`).join("") +
+            `</div>`;
           }
         }
         return `
@@ -178,61 +188,68 @@
       }).join("");
     }
 
-    function publishProduct() {
+    async function publishProduct() {
       const desc = document.getElementById("descInput").value.trim();
       const btn = document.getElementById("publishBtn");
       const status = document.getElementById("statusMsg");
 
-      if (!desc && !selectedFile) {
-        alert("يرجى التقاط صورة، اختيار ملف، أو كتابة وصف للمنتج.");
+      if (!desc && selectedFiles.length === 0) {
+        alert("يرجى التقاط صورة، اختيار ملفات، أو كتابة وصف للمنتج.");
         return;
       }
 
       btn.disabled = true;
       status.style.color = "#0284c7";
-      status.innerText = "جاري المعالجة والرفع إلى جوجل درايف...";
+      status.innerText = `جاري معالجة ورفع (${selectedFiles.length}) ملفات...`;
 
-      if (selectedFile) {
-        // إذا كان الملف صورة: تحويلها وضغطها لصيغة JPEG قياسية
-        if (selectedFile.type.startsWith("image/")) {
-          const reader = new FileReader();
-          reader.onload = function(e) {
-            const img = new Image();
-            img.onload = async function() {
-              const canvas = document.createElement("canvas");
-              const MAX_WIDTH = 1000;
-              const scale = img.width > MAX_WIDTH ? MAX_WIDTH / img.width : 1;
-              canvas.width = img.width * scale;
-              canvas.height = img.height * scale;
-              const ctx = canvas.getContext("2d");
-              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-              
-              const jpegDataUrl = canvas.toDataURL("image/jpeg", 0.85);
-              const base64Data = jpegDataUrl.split(",")[1];
-              await sendProductData(desc, { base64: base64Data, type: "image/jpeg" });
-            };
-            img.src = e.target.result;
-          };
-          reader.readAsDataURL(selectedFile);
-        } else {
-          // إذا كان الملف فيديو
-          if (selectedFile.size > 20 * 1024 * 1024) {
-            alert("حجم الفيديو كبير جداً، يفضل اختيار فيديو قصير أقل من 20 ميجا.");
-            btn.disabled = false;
-            status.innerText = "";
-            return;
+      try {
+        const mediaList = [];
+        for (let file of selectedFiles) {
+          if (file.type.startsWith("image/")) {
+            const base64 = await compressImageToJpeg(file);
+            mediaList.push({ base64: base64, type: "image/jpeg" });
+          } else {
+            if (file.size > 20 * 1024 * 1024) throw new Error("حجم الفيديو أكبر من 20 ميجا");
+            const base64 = await fileToBase64(file);
+            mediaList.push({ base64: base64, type: file.type });
           }
-          const reader = new FileReader();
-          reader.onload = async function(e) {
-            const base64Data = e.target.result.split(",")[1];
-            await sendProductData(desc, { base64: base64Data, type: selectedFile.type });
-          };
-          reader.readAsDataURL(selectedFile);
         }
-      } else {
-        sendProductData(desc, null);
+        await sendProductData(desc, mediaList);
+      } catch (err) {
+        status.style.color = "red";
+        status.innerText = "❌ خطأ: " + err.message;
+        btn.disabled = false;
       }
     }
+
+    function compressImageToJpeg(file) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement("canvas");
+            const MAX_W = 1000;
+            const scale = img.width > MAX_W ? MAX_W / img.width : 1;
+            canvas.width = img.width * scale;
+            canvas.height = img.height * scale;
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL("image/jpeg", 0.85).split(",")[1]);
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => resolve(e.target.result.split(",")[1]);
+        reader.readAsDataURL(file);
+      });
+    }
+
 
     async function sendProductData(description, mediaObj) {
       const btn = document.getElementById("publishBtn");
@@ -244,7 +261,7 @@
             app: "store",
             action: "addProduct",
             description: description,
-            media: mediaObj
+            mediaList: mediaList
           })
         });
         const result = await res.json();
@@ -253,8 +270,8 @@
           status.innerText = "✅ تم نشر المنتج بنجاح!";
           document.getElementById("descInput").value = "";
           document.getElementById("mediaInput").value = "";
-          selectedFile = null;
-          document.getElementById("previewBox").innerHTML = "";
+          selectedFiles = [];
+          document.getElementById("previewBox").innerHTML = ""
 
           loadData();
         } else {
