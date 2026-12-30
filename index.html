@@ -251,7 +251,7 @@
     }
 
 
-    async function sendProductData(description, mediaObj) {
+    async function sendProductData(description, mediaList) {
       const btn = document.getElementById("publishBtn");
       const status = document.getElementById("statusMsg");
       try {
@@ -271,8 +271,7 @@
           document.getElementById("descInput").value = "";
           document.getElementById("mediaInput").value = "";
           selectedFiles = [];
-          document.getElementById("previewBox").innerHTML = ""
-
+          document.getElementById("previewBox").innerHTML = "";
           loadData();
         } else {
           throw new Error(result.error);
