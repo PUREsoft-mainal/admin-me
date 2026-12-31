@@ -154,13 +154,13 @@
           badge.style.display = "none";
         }
 
-        renderProducts(data.products || []);
+      renderProducts(data.products || [], data.comments || []);
       } catch (e) {
         document.getElementById("productsList").innerText = "حدث خطأ أثناء تحميل البيانات.";
       }
     }
 
-    function renderProducts(products) {
+    function renderProducts(products, comments = []) {
       const container = document.getElementById("productsList");
       if (products.length === 0) {
         container.innerHTML = "<p style='text-align:center; color:#64748b;'>لم يتم إضافة منتجات بعد.</p>";
@@ -174,12 +174,26 @@
             const fId = p.mediaUrl.match(/[-\w]{25,}/);
             mediaHtml = fId ? `<iframe src="https://drive.google.` + `com/file/d/${fId[0]}/preview" width="100%" height="280" style="border:none; border-radius:8px;"></iframe>` : "";
           } else {
-          const urls = p.mediaUrl.split("\n").map(u => u.trim()).filter(Boolean);
-          mediaHtml = `<div style="display:flex; gap:8px; overflow-x:auto; padding-bottom:6px;">` +
-            urls.map(u => `<img src="${fixDriveUrl(u)}" style="max-height:280px; border-radius:8px; flex-shrink:0;" alt="صورة المنتج">`).join("") +
-            `</div>`;
+            const urls = p.mediaUrl.split("\n").map(u => u.trim()).filter(Boolean);
+            mediaHtml = `<div style="display:flex; gap:8px; overflow-x:auto; padding-bottom:6px;">` +
+              urls.map(u => `<img src="${fixDriveUrl(u)}" style="max-height:280px; border-radius:8px; flex-shrink:0;" alt="صورة المنتج">`).join("") +
+              `</div>`;
           }
         }
+
+        const prodComments = comments.filter(c => c.productId === p.id);
+        const commentsHtml = prodComments.length > 0 
+          ? `<div style="margin-top:10px; background:#f1f5f9; padding:10px; border-radius:8px; font-size:0.9rem;">
+              <strong>💬 تعليقات العملاء (${prodComments.length}):</strong>
+              ${prodComments.map(c => `
+                <div style="background:white; padding:6px 10px; border-radius:6px; margin-top:6px; border-right:3px solid #eab308; display:flex; justify-content:space-between; align-items:center;">
+                  <div><strong style="font-size:0.8rem; color:#475569;">${c.client}:</strong> ${c.text}</div>
+                  <button onclick="deleteComment('${p.id}', '${c.date}')" style="background:#fee2e2; color:#ef4444; border:none; border-radius:4px; padding:2px 6px; cursor:pointer; font-size:0.75rem;">حذف</button>
+                </div>
+              `).join("")}
+            </div>`
+          : `<div style="margin-top:8px; font-size:0.8rem; color:#94a3b8;">لا توجد تعليقات على هذا المنتج.</div>`;
+
         return `
           <div class="product-item">
             ${mediaHtml}
@@ -188,6 +202,7 @@
               <span>📅 ${p.date} | ❤️ ${p.likes || 0}</span>
               <button class="btn-del" onclick="deleteProduct('${p.id}')">حذف المنتج</button>
             </div>
+            ${commentsHtml}
           </div>
         `;
       }).join("");
@@ -394,6 +409,16 @@
     function closeOrders() {
       document.getElementById("ordersModal").style.display = "none";
     }
+
+        async function deleteComment(productId, commentDate) {
+      if (!confirm("هل تريد حذف هذا التعليق؟")) return;
+      await fetch(SCRIPT_URL, {
+        method: "POST",
+        body: JSON.stringify({ app: "store", action: "deleteComment", productId: productId, date: commentDate })
+      });
+      loadData();
+    }
+
   </script>
 </body>
 </html>
