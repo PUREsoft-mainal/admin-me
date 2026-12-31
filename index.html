@@ -35,10 +35,15 @@
     .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 15px; }
     .close-btn { background: #e2e8f0; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-weight: bold; }
     
-    .order-card { border-right: 4px solid var(--accent); background: #f8fafc; padding: 12px; border-radius: 8px; margin-bottom: 10px; }
+    .order-card { position: relative; border-right: 4px solid var(--accent); background: #f8fafc; padding: 14px; border-radius: 8px; margin-bottom: 12px; border: 1px solid #e2e8f0; }
     .order-card.new { border-right-color: var(--danger); background: #fef2f2; }
-    .order-row { margin: 4px 0; font-size: 0.95rem; }
-    .phone-link { display: inline-block; background: var(--success); color: white; text-decoration: none; padding: 4px 10px; border-radius: 5px; font-size: 0.85rem; margin-top: 5px; }
+    .order-del-x { position: absolute; top: 10px; left: 10px; background: #fee2e2; color: var(--danger); border: 1px solid #fecaca; width: 28px; height: 28px; border-radius: 6px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .order-row { margin: 5px 0; font-size: 0.95rem; padding-left: 30px; }
+    .order-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed #cbd5e1; }
+    .phone-link { background: var(--success); color: white; text-decoration: none; padding: 6px 12px; border-radius: 6px; font-size: 0.85rem; font-weight: bold; }
+    .btn-print { background: #0284c7; color: white; border: none; padding: 6px 12px; border-radius: 6px; font-size: 0.85rem; font-weight: bold; cursor: pointer; }
+    .btn-save-doc { background: #475569; color: white; border: none; padding: 6px 12px; border-radius: 6px; font-size: 0.85rem; font-weight: bold; cursor: pointer; }
+
   </style>
 </head>
 
@@ -296,21 +301,7 @@
 
     async function openOrders() {
       document.getElementById("ordersModal").style.display = "block";
-      const list = document.getElementById("ordersList");
-      
-      if (allOrders.length === 0) {
-        list.innerHTML = "<p style='text-align:center;'>لا توجد طلبات حتى الآن.</p>";
-      } else {
-        list.innerHTML = allOrders.map(o => `
-          <div class="order-card ${o.status === 'جديد' ? 'new' : ''}">
-            <div class="order-row"><strong>👤 العميل:</strong> ${o.client}</div>
-            <div class="order-row"><strong>📦 المنتج:</strong> ${o.product}</div>
-            <div class="order-row"><strong>🔢 الكمية المطلوبة:</strong> ${o.quantity}</div>
-            <div class="order-row"><strong>📅 التاريخ:</strong> ${o.date}</div>
-            <a class="phone-link" href="tel:${o.phone}">📞 اتصال بالعميل: ${o.phone}</a>
-          </div>
-        `).join("");
-      }
+      renderOrdersList();
 
       if (document.getElementById("orderBadge").style.display !== "none") {
         document.getElementById("orderBadge").style.display = "none";
@@ -320,6 +311,85 @@
         });
       }
     }
+
+    function renderOrdersList() {
+      const list = document.getElementById("ordersList");
+      if (allOrders.length === 0) {
+        list.innerHTML = "<p style='text-align:center;'>لا توجد طلبات حتى الآن.</p>";
+        return;
+      }
+
+      list.innerHTML = allOrders.map((o, index) => `
+        <div class="order-card ${o.status === 'جديد' ? 'new' : ''}" id="ord-card-${o.orderId}">
+          <button class="order-del-x" title="حذف الطلب" onclick="deleteOrder('${o.orderId}')">✕</button>
+          <div class="order-row"><strong>👤 العميل:</strong> ${o.client}</div>
+          <div class="order-row"><strong>📦 المنتج:</strong> ${o.product}</div>
+          <div class="order-row"><strong>🔢 الكمية المطلوبة:</strong> ${o.quantity}</div>
+          <div class="order-row"><strong>📅 التاريخ:</strong> ${o.date}</div>
+          <div class="order-actions">
+            <a class="phone-link" href="tel:${o.phone}">📞 اتصال: ${o.phone}</a>
+            <button class="btn-print" onclick="printSingleOrder(${index})">🖨️ طباعة الطلب</button>
+            <button class="btn-save-doc" onclick="saveOrderAsDoc(${index})">📄 حفظ كمستند</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    async function deleteOrder(orderId) {
+      if (!confirm("هل أنت متأكد من حذف هذا الطلب نهائياً؟")) return;
+      allOrders = allOrders.filter(o => o.orderId !== orderId);
+      renderOrdersList();
+      await fetch(SCRIPT_URL, {
+        method: "POST",
+        body: JSON.stringify({ app: "store", action: "deleteOrder", orderId: orderId })
+      });
+    }
+
+    function printSingleOrder(index) {
+      const o = allOrders[index];
+      const win = window.open("", "_blank");
+      win.document.write(`
+        <html lang="ar" dir="rtl">
+        <head><title>فاتورة طلب - ${o.orderId}</title></head>
+        <body style="font-family:sans-serif; padding:30px; line-height:1.8;">
+          <div style="text-align:center; border-bottom:2px solid #000; padding-bottom:15px; margin-bottom:20px;">
+            <h2>إذن طلب شراء عميل</h2>
+            <p>رقم الطلب: ${o.orderId}</p>
+          </div>
+          <p><strong>التاريخ والوقت:</strong> ${o.date}</p>
+          <p><strong>اسم العميل وبصمة الجهاز:</strong> ${o.client}</p>
+          <p><strong>رقم هاتف التواصل:</strong> ${o.phone}</p>
+          <hr>
+          <p><strong>المنتج المطلوب:</strong> ${o.product}</p>
+          <p><strong>الكمية المطلوبة:</strong> ${o.quantity}</p>
+          <script>window.onload = () => { window.print(); window.close(); };<\/script>
+        </body>
+        </html>
+      `);
+      win.document.close();
+    }
+
+    function saveOrderAsDoc(index) {
+      const o = allOrders[index];
+      const content = `====================================\n` +
+                      `         إذن طلب شراء عميل\n` +
+                      `====================================\n` +
+                      `رقم الطلب : ${o.orderId}\n` +
+                      `التاريخ   : ${o.date}\n` +
+                      `العميل    : ${o.client}\n` +
+                      `الهاتف    : ${o.phone}\n` +
+                      `------------------------------------\n` +
+                      `المنتج    : ${o.product}\n` +
+                      `الكمية    : ${o.quantity}\n` +
+                      `====================================`;
+      
+      const blob = new Blob(["\uFEFF" + content], { type: "application/msword;charset=utf-8" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `طلب_${o.orderId}.doc`;
+      link.click();
+    }
+
 
     function closeOrders() {
       document.getElementById("ordersModal").style.display = "none";
